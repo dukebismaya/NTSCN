@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=30&pause=1000&color=00FF22&center=true&vCenter=true&width=500&lines=HSNPS+Network+Scanner;Fast+Port+Discovery;C%2B%2B17+Multithreading;Cross-Platform+TCP+Connect" alt="Typing SVG" />
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=30&pause=1000&color=00FF22&center=true&vCenter=true&width=600&lines=NTSCN+Network+Scanner;TCP+Connect+%26+UDP;Thread+Pool+Concurrency;Cross-Platform+High-Speed" alt="Typing SVG" />
 </div>
 
 <p align="center">
@@ -12,75 +12,99 @@
 
 ## 🚀 Overview
 
-**High-Speed Network Port Scanner (HSNPS)** is a lightweight, cross-platform port scanning utility built in modern C++. Operating at the intersection of extreme speed and resource safety, HSNPS avoids the overhead of spawning thousands of threads by utilizing a pre-managed worker pool and asynchronous kernel multiplexing via non-blocking sockets.
+**NTSCN (Network Scanner)** is a production-grade, highly concurrent, cross-platform port scanning utility engineered in modern C++. Designed for extreme speed, memory safety, and immediate feedback, NTSCN avoids the catastrophic overhead of spawning thousands of individual threads by utilizing a pre-managed thread pool, asynchronous kernel multiplexing, and non-blocking I/O operations.
 
-## 🧠 How It Works Under The Hood
+Whether sweeping local subnets for exposed services or auditing external infrastructure, NTSCN scales dynamically to your hardware capabilities while remaining completely immune to standard POSIX file-descriptor limits.
 
-HSNPS isn't just a basic synchronous `connect()` loop. It incorporates high-level concurrent design patterns.
+---
 
-### 1. The Producer-Consumer Architecture
-At the core of the engine is a **`ThreadSafeQueue`** built natively on `std::mutex` and `std::condition_variable`.
-* **Producer (Main Thread):** Pipes your requested port range (e.g., 1 to 65535) into an allocation queue.
-* **Consumers (Thread Pool):** User-configured worker threads continuously retrieve target ports from the queue. State overrides ensure there are zero data races during high-frequency scans.
+## 🧠 System Architecture & Internal Mechanics
 
-### 2. Pre-Scan DNS Abstraction
-Users can target raw IPv4 addresses or standard hostnames (like `localhost` or `scanme.nmap.org`). Under the hood, **`getaddrinfo()`** maps the DNS layer *once* during initialization, successfully isolating slow UDP lookups away from the core packet injection loops.
+NTSCN is not a basic synchronous `connect()` script. It is built on high-level concurrent design patterns tailored for raw throughput.
 
-### 3. Non-Blocking OS Kernels (`select()`)
-A naive TCP scanner creates a socket and waits (often up to 30+ seconds) for the operating system to time out a dropped packet. HSNPS bypasses standard synchronous stalling entirely:
-1. It shifts the socket interface into a **non-blocking** phase natively (using `fcntl` on POSIX and `ioctlsocket` on Windows WSA).
-2. It fires the initial **SYN** packet and immediately detaches.
-3. It utilizes the OS kernel's **`select()`** multiplexer to sleep for exactly 500 milliseconds, waiting for a **SYN-ACK** hardware interrupt.
-4. Connection viability is confirmed cleanly via `getsockopt` zero-error tracking.
+### 1. Decoupled Thread Pool Concurrency
+At the core of the engine is a highly efficient **`ThreadPool`** abstraction fed by a **`ThreadSafeQueue`** natively guarded via `std::mutex` and `std::condition_variable`.
+* **Producer:** The main thread rapidly pipelines the requested target ranges directly into the task queue without waiting for network I/O.
+* **Consumers:** User-configured worker threads continuously retrieve targets from the queue, execute the scan payload, and push results. This strict separation guarantees zero data races, zero buffer interleaving, and maximal CPU utilization.
 
-### Workflow Architecture
-![Workflow Architecture](./Port%20Scanning%20Workflow%20Model.svg)
+### 2. POSIX `poll()` & Non-Blocking WSA Multiplexing
+Naïve TCP scanners execute blocking socket calls, often stalling for up to 30 seconds waiting for the OS to timeout dropped packets. NTSCN entirely bypasses synchronous stalling:
+* Sockets are forced into a **non-blocking** phase natively (using `fcntl` on POSIX and `ioctlsocket` on Windows).
+* Network packets are injected, and the thread immediately detaches.
+* The system utilizes the OS kernel's native multiplexers (`poll()` on POSIX, `select()` on Windows) to sleep for exactly 500 milliseconds waiting for hardware interrupts.
+* **FD_SETSIZE Immunity:** By leveraging `poll()` over standard `select()` on POSIX environments, NTSCN is completely immune to the notorious buffer overflow crashes associated with exceeding 1024 concurrent file descriptors.
 
-## ✨ Core Features
-* 🏎️ **Dynamic Scaling:** Control sweep aggression via the CLI `[threads]` heuristic limit.
-* 🛡️ **Memory Safe:** Strict concurrency limits guard terminal outputs and aggregator buffers.
-* 🌐 **Cross-Platform DNA:** Dynamically links runtime stacks (Windows `winsock2` vs Linux/POSIX `sys/socket.h`).
-* 🔧 **Zero-Friction Build:** Managed entirely by CMake. 
+### 3. Graceful Signal Trapping
+NTSCN handles execution interruptions elegantly. When catching `SIGINT` (Ctrl+C), the application instantly halts the task queue, gracefully aborts active worker threads, and dumps an immediate execution summary rather than freezing or crashing.
+
+---
+
+## ✨ Core Capabilities
+
+* 🏎️ **Dynamic Thread Scaling:** Force multi-core aggression via CLI configurations, supporting massive concurrency pools up to 10,000 threads.
+* 🛡️ **TCP & UDP Support:** Perform standard 3-way handshake TCP Connect scans or connectionless UDP sweeps.
+* 🕒 **Sub-Second Execution:** Asynchronous multiplexing handles deep timeout backlogs effortlessly, completing wide-range scans in milliseconds.
+* 🌐 **DNS Isolation:** Maps hostnames via `getaddrinfo()` once before entering the packet loop, completely isolating slow DNS lookups from network I/O.
+* 📊 **Aggregated Output:** Emits a cleanly formatted, sorted summary alongside an execution timer at the conclusion of the scan.
 
 ---
 
 ## 🛠️ Getting Started
 
 ### Prerequisites
-- C++17 compatible compiler (GCC, Clang, or MSVC)
-- CMake 3.10+
+* A C++17 compatible compiler (GCC, Clang, or MSVC)
+* CMake 3.10 or higher
 
-### Building
+### Build Instructions
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/HSNPS.git
-cd HSNPS
+git clone https://github.com/dukebismaya/NTSCN.git
+cd NTSCN
 
-# Configure and Build
-cmake -B build
-cmake --build build
+# Generate build files and compile the executable
+mkdir build && cd build
+cmake ..
+cmake --build .
 ```
 
-### Usage
+### Command Line Usage
 
 ```bash
-./build/scanner <target_ip> [start_port] [end_port] [threads]
+Usage: ./scanner <target_ip> [start_port] [end_port] [threads] [scan_type]
 ```
 
-**Examples:**
-- Read all standard well-known ports on localhost (defaults to 1-1024, 100 threads):
-  `./build/scanner localhost`
-- Scan an entire port range using 500 threads on a local network device:
-  `./build/scanner 192.168.1.1 1 65535 500`
-- Scan a public host over the internet (e.g., Nmap's educational scan target):
-  `./build/scanner scanme.nmap.org 1 1000 50`
+#### Parameter Breakdown:
+* `target_ip`: The IPv4 address or resolvable hostname (e.g., `127.0.0.1`, `scanme.nmap.org`).
+* `start_port`: The lower bound of the port range (Default: `1`).
+* `end_port`: The upper bound of the port range (Default: `1024`).
+* `threads`: Concurrent worker threads to deploy (Default: `100`, Max: `10000`).
+* `scan_type`: Protocol to sweep (`tcp` or `udp`) (Default: `tcp`).
+
+#### Execution Examples:
+
+**Fast standard local scan (Default ports 1-1024, 100 threads, TCP):**
+```bash
+./scanner localhost
+```
+
+**Aggressive full-range sweep (All 65535 ports, 1500 threads, TCP):**
+```bash
+./scanner 192.168.1.1 1 65535 1500 tcp
+```
+
+**Targeted UDP service discovery:**
+```bash
+./scanner scanme.nmap.org 1 500 50 udp
+```
+
+---
 
 ## 🤝 Contributing
-Contributions are welcome! Please see [`CONTRIBUTING.md`](CONTRIBUTING.md) for details on how to get started. By participating in this project, you agree to abide by standard open-source conventions.
+Contributions, patches, and feature requests are welcome. Please see `CONTRIBUTING.md` for guidelines. By participating in this project, you agree to abide by standard open-source conventions.
 
 ## 📄 License
-This project is licensed under the MIT License - see the [`LICENSE`](LICENSE) file for details.
+This project is licensed under the MIT License - see the `LICENSE` file for details.
 
 ## ✍️ Author
 **Bismaya Jyoti Dalei**

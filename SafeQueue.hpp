@@ -62,4 +62,13 @@ public:
         stop_ = true;
         cond_var_.notify_all();
     }
+
+    /**
+     * @brief Clears the queue contents. Useful for aborting scans.
+     */
+    void clear() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::queue<T> empty;
+        std::swap(queue_, empty);
+    }
 };
